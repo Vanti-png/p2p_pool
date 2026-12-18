@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en" data-kit="off">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>p2p_pool</title>
+<meta name="description" content="Send a friend a link and play 8-ball pool." data-t-content="pageInfo">
+<meta name="theme-color" content="#dce7f5">
+<link rel="icon" href="img/icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header id="hud" hidden>
+  <div class="player" id="p0">
+    <span class="name"></span><span class="score"></span>
+    <div class="balls"></div>
+  </div>
+  <div id="clock" hidden></div>
+  <div class="player right" id="p1">
+    <span class="name"></span><span class="score"></span>
+    <div class="balls"></div>
+  </div>
+</header>
+
+<main id="stage">
+  <img id="table" src="img/table.webp" alt="" draggable="false">
+  <canvas id="canvas"></canvas>
+
+  <section id="menu" class="window panel">
+    <div class="title"><img src="img/icon.png" alt=""><span>p2p_pool</span></div>
+    <div class="body">
+      <label class="field"><span data-t="yourName"></span>
+        <input id="name" maxlength="16" autocomplete="nickname" data-t-placeholder="player">
+      </label>
+
+      <div id="invited" hidden>
+        <h1 data-t="invited"></h1>
+        <button id="accept" class="main" data-t="joinRoom"></button>
+        <button id="decline" data-t="mainMenu"></button>
+      </div>
+
+      <div id="choices">
+        <fieldset>
+          <legend data-t="withFriend"></legend>
+          <div class="options">
+            <span data-t="shotTimer"></span>
+            <label><input type="radio" name="limit" value="0" checked><span data-t="off"></span></label>
+            <label><input type="radio" name="limit" value="30"><span data-t="sec30"></span></label>
+            <label><input type="radio" name="limit" value="60"><span data-t="sec60"></span></label>
+            <span data-t="firstBreak"></span>
+            <label><input type="radio" name="first" value="me" checked><span data-t="me"></span></label>
+            <label><input type="radio" name="first" value="them"><span data-t="opponent"></span></label>
+            <label><input type="radio" name="first" value="random"><span data-t="random"></span></label>
+          </div>
+          <button id="create" class="main" data-t="createRoom"></button>
+          <form id="join">
+            <input id="code" data-t-aria-label="codeLabel" data-t-placeholder="codeHint" autocomplete="off" autocapitalize="characters" spellcheck="false">
+            <button data-t="joinRoom"></button>
+          </form>
+        </fieldset>
+        <fieldset>
+          <legend data-t="withBot"></legend>
+          <div class="row" id="bots">
+            <button data-level="easy" data-t="easy"></button>
+            <button data-level="medium" data-t="medium"></button>
+            <button data-level="hard" data-t="hard"></button>
+          </div>
+        </fieldset>
+      </div>
+
+      <div id="languages">
+        <span data-t="language"></span>
+        <label><input type="radio" name="language" value="en"><span lang="en">English</span></label>
+        <label><input type="radio" name="language" value="tr"><span lang="tr">Türkçe</span></label>
+      </div>
+    </div>
+  </section>
+
+  <section id="lobby" class="window panel" hidden>
+    <div class="title"><img src="img/icon.png" alt=""><span data-t="room"></span><button id="lobbyClose" class="x" data-t-aria-label="close">✕</button></div>
+    <div class="body task">
+      <div class="message">
+        <h1 id="lobbyTitle"></h1>
+        <output id="roomCode"></output>
+        <p id="lobbyText" role="status"></p>
+      </div>
+      <div class="foot">
+        <button id="copy" class="main"></button>
+        <button id="cancel" data-t="cancel"></button>
+      </div>
+    </div>
+  </section>
+
+  <section id="result" class="window panel" hidden>
+    <div class="title"><img src="img/icon.png" alt=""><span data-t="gameOver"></span><button id="resultClose" class="x" data-t-aria-label="close">✕</button></div>
+    <div class="body task">
+      <div class="message">
+        <h1 id="resultTitle"></h1>
+        <p id="resultText"></p>
+      </div>
+      <div class="foot">
+        <button id="again" class="main" data-t="rematch"></button>
+        <button id="leave" data-t="mainMenu"></button>
+      </div>
+    </div>
+  </section>
+
+  <section id="chat" class="window" hidden>
+    <div class="title"><span data-t="chat"></span><button id="chatClose" class="x" data-t-aria-label="close">✕</button></div>
+    <div class="body">
+      <div id="log" role="log"></div>
+      <form id="say">
+        <input id="text" data-t-aria-label="message" data-t-placeholder="messageHint" maxlength="200" autocomplete="off">
+        <button data-t="send"></button>
+      </form>
+    </div>
+  </section>
+  <button id="bubble" hidden></button>
+</main>
+
+<footer id="bar" hidden>
+  <p id="status" role="status"></p>
+  <button id="chatButton" data-t="chat"></button>
+  <button id="sound" aria-pressed="true"></button>
+  <button id="quit" data-t="quit"></button>
+</footer>
+
+<dialog id="popup" class="window" aria-labelledby="popupTitle" aria-describedby="popupText">
+  <div class="title"><span id="popupTitle"></span><button id="popupClose" class="x" data-t-aria-label="close">✕</button></div>
+  <div class="body task">
+    <div class="message"><div id="popupIcon" aria-hidden="true"></div><p id="popupText"></p></div>
+    <div class="foot">
+      <button id="popupYes" class="main"></button>
+      <button id="popupNo" data-t="no"></button>
+    </div>
+  </div>
+</dialog>
+
+<script type="module" src="game.js"></script>
+</body>
+</html>
