@@ -1,0 +1,26 @@
+Copyright (c) 2026 Vanti-png. All rights reserved.
+
+This is not open source software. The source code is published so that people
+can read it and play the game.
+
+You may:
+  - play the game on its official website or with its official releases;
+  - read the source code;
+  - run an unmodified copy on your own devices for personal, non-commercial use.
+
+Without prior written permission from the copyright holder, you may not:
+  - copy, republish, host or redistribute the game, its source code, images or
+    any other part of it;
+  - modify it or create works based on it;
+  - sell it, or use it or any part of it commercially;
+  - remove this notice or present the work as your own.
+
+Rights that GitHub's Terms of Service give to its users, such as viewing and
+forking a public repository on GitHub, are not affected.
+
+Third-party components remain under their own licenses, including PeerJS
+(MIT, see app/lib/peerjs.LICENSE) and Tauri (MIT or Apache-2.0).
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY ARISING FROM THE SOFTWARE OR ITS USE.
