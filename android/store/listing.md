@@ -1,7 +1,7 @@
 # Google Play listing
 
-Pictures: `icon-512.png`, `feature-1024x500.png` and the phone screenshots in this folder.
-Remade with `tools/store_images.py` and by the GitHub build ("screenshots").
+Pictures: `icon-512.png`, `feature-1024x500.png` and `phone-1.png` to `phone-5.png`.
+Remade with `tools/store_images.py` and by the GitHub build (its "screenshots" file).
 
 | Field | Value |
 |---|---|
