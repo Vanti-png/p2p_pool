@@ -120,6 +120,7 @@ button.x:hover { background: linear-gradient(#fbbfae, #ee7f66 50%, #d9260a 50%, 
 .options label { display: flex; align-items: center; gap: 5px; white-space: nowrap; min-height: 24px; }
 #languages { display: flex; align-items: center; gap: 14px; }
 #languages label { display: flex; align-items: center; gap: 5px; min-height: 24px; }
+#version { margin-left: auto; color: var(--dim); font-size: 11px; }
 .row, #join, #say { display: flex; gap: 8px; }
 .row button { flex: 1; min-width: 0; }
 #join button, #say button { flex: none; }
