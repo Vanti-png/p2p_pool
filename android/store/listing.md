@@ -1,6 +1,6 @@
 # Google Play listing
 
-Pictures: `icon-512.png`, `feature-1024x500.png` and `phone-1.png` to `phone-5.png`.
+Pictures: `icon-512.png`, `feature-1024x500.png` and `phone-1.png` to `phone-4.png`.
 Remade with `tools/store_images.py` and by the GitHub build (its "screenshots" file).
 
 | Field | Value |
