@@ -20,7 +20,7 @@ The highlighted panel shows whose turn it is. Once groups are assigned, the icon
 ### House rules
 
 - The first ball pocketed on a legal shot decides the groups, including on the break.
-- Scratching, hitting nothing or hitting the wrong ball first is a foul. The opponent gets ball in hand.
+- Scratching, hitting nothing or hitting the wrong ball first is a foul. The opponent gets ball in hand. With the shot timer on, running out of time is a foul.
 - Shots are not called, and no ball has to reach a cushion.
 - Pocketing the eight ball early, or with a foul, loses the game. On the break it is put back on the table.
 
@@ -31,7 +31,7 @@ The highlighted panel shows whose turn it is. Once groups are assigned, the icon
 1. Open the game in the browser or on Windows and type your name.
 2. Choose the **Shot timer** and **Who breaks**.
 3. Click **Create room**.
-4. Click **Copy invite link** and send it to your friend. The Windows version shows **Copy code** instead: send the 5-character code.
+4. Click **Copy invite link** and send it to your friend.
 5. Keep the window open. The match starts as soon as your friend joins.
 
 **Guest**
