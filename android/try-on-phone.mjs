@@ -52,6 +52,16 @@ async function page(expression) {
 const shown = (id) => page(`document.getElementById("${id}").getClientRects().length > 0`);
 const click = (id) => page(`document.getElementById("${id}").click()`);
 
+/** Taps an element with a real finger. */
+async function tap(id) {
+  const top = +/WebView"[^>]*bounds="\[\d+,(\d+)\]/.exec(adb("exec-out", "uiautomator", "dump", "/dev/tty").toString())[1];
+  const { x, y } = JSON.parse(await page(`(() => {
+    const r = document.getElementById("${id}").getBoundingClientRect(), d = devicePixelRatio;
+    return JSON.stringify({ x: (r.left + r.width / 2) * d, y: (r.top + r.height / 2) * d });
+  })()`));
+  shell(`input tap ${Math.round(x)} ${Math.round(top + y)}`);
+}
+
 adb("install", "-r", apk);
 shell("settings put system accelerometer_rotation 0");
 shell(`am start -W -n ${APP}/.MainActivity`);
@@ -78,8 +88,10 @@ const stage = JSON.parse(await page(`(() => {
   return JSON.stringify({ x: (r.left + r.width / 2) * d, y: (r.top + r.height / 2) * d, unit: Math.min(r.height / 51, r.width / 28.6) * d });
 })()`));
 const touch = (at) => `${Math.round(stage.x)} ${Math.round(stage.y + at * stage.unit)}`;
+await page(`window.seen = []; for (const t of ["pointerdown", "pointermove", "pointerup", "pointercancel"]) document.getElementById("canvas").addEventListener(t, (e) => seen.push([t, Math.round(e.clientY), Math.round(performance.now())].join(" ")), true)`);
 const before = await page(`document.getElementById("status").textContent`);
 shell(`input swipe ${touch(-16)} ${touch(-23)} 700`);
+console.log("-- pointer", await page("JSON.stringify([devicePixelRatio, innerWidth, innerHeight, ...seen])"));
 await until("the shot changes the game", async () => (await page(`document.getElementById("status").textContent`)) !== before);
 await wait(1500);
 picture("3-shot");
@@ -109,7 +121,7 @@ await until("a room gets its code", async () => (await page(`document.getElement
 await wait(1000);
 picture("6-room");
 assert.ok(!(await page(`document.getElementById("copy").textContent`)).includes("undefined"));
-await click("copy");
+await tap("copy");
 await until("the share sheet opens", () => !inFront());
 await wait(2000);
 picture("share-sheet");
@@ -148,7 +160,7 @@ await click("popupYes");
 await until("the menu is back", () => shown("menu"));
 
 console.log("-- privacy link and leaving");
-await click("privacy");
+await tap("privacy");
 await until("the privacy policy opens in the browser", () => !inFront());
 shell(`am start -W -n ${APP}/.MainActivity`);
 await until("the app is in front again", inFront);
