@@ -12,6 +12,9 @@ import { store } from "./store.js";
 /** Address of the published game. The .exe needs it to make invite links; empty = only the code is shown. */
 const SITE = "https://vanti-png.github.io/p2p_pool/";
 
+/** Given by the Android app (android/), otherwise undefined. The app has no chat: Google Play asks for reporting and blocking. */
+const android = window.Android;
+
 const PULL = 8; // how far the cue is drawn back for full power, in table units
 const STRIKE_MS = 70;
 const DROP_MS = 260;
@@ -231,7 +234,7 @@ function startGame(seed, breaker, saved) {
   view.resetBalls();
   show(null);
   $("hud").hidden = $("bar").hidden = false;
-  $("chatButton").hidden = mode !== "online";
+  $("chatButton").hidden = mode !== "online" || !!android;
   view.resize();
   afterChange(0, saved?.left);
 }
@@ -413,6 +416,7 @@ const ERRORS = { "no-room": "noRoom", timeout: "timeout", network: "network", fu
 
 const chatAllowed = limiter(5, 1000);
 const chatSoundAllowed = limiter(1, 1000);
+const noChatAllowed = limiter(1, 60000);
 const aimAllowed = limiter(30, 1000); // an honest player sends about 13 per second
 
 /** Ends any earlier connection and opens the room or joins it with a new one. */
@@ -501,6 +505,7 @@ function fail(kind) {
 function receive(m) {
   if (m.t === "full") return isHost ? undefined : fail("full");
   if (m.t === "chat") {
+    if (android) return noChatAllowed() ? link.send({ t: "chat", text: t("noChat") }) : undefined;
     const text = chatAllowed() && cleanText(m.text, 200);
     return text ? addChat(names[1 - me], text, false) : undefined;
   }
@@ -715,7 +720,8 @@ function toMenu() {
   redraw();
 }
 
-const inApp = "__TAURI_INTERNALS__" in window || location.hostname.endsWith("tauri.localhost");
+const onWindows = "__TAURI_INTERNALS__" in window || location.hostname.endsWith("tauri.localhost");
+const inApp = onWindows || !!android;
 const inviteLink = () => {
   const base = inApp ? SITE : location.origin + location.pathname;
   return base && `${base}#${roomCode}`;
@@ -727,7 +733,7 @@ function showLobby(title, code, text) {
   $("roomCode").hidden = !code;
   $("lobbyText").textContent = text;
   $("copy").hidden = !isHost || !code;
-  $("copy").textContent = t(inviteLink() ? "copyLink" : "copyCode");
+  $("copy").textContent = t(android ? "sendLink" : inviteLink() ? "copyLink" : "copyCode");
   show("lobby");
 }
 
@@ -849,6 +855,7 @@ $("popupNo").onclick = $("popupClose").onclick = () => popupDone(false);
 $("popup").oncancel = (e) => { e.preventDefault(); popupDone(false); };
 $("copy").onclick = async () => {
   const text = inviteLink() || roomCode;
+  if (android) return android.share(text);
   try {
     await navigator.clipboard.writeText(text);
     $("copy").textContent = t("copied");
@@ -881,6 +888,17 @@ function showSound(on) {
   $("sound").textContent = t(on ? "soundOn" : "soundOff");
   $("sound").setAttribute("aria-pressed", on);
 }
+
+$("privacy").hidden = onWindows;
+
+/** Android's back button. Returns false in the main menu, where it closes the app. */
+window.onAndroidBack = () => {
+  if ($("popup").open) popupDone(false);
+  else if (mode !== "menu" && $("result").hidden) askToLeave();
+  else if ($("choices").hidden || $("menu").hidden) toMenu();
+  else return false;
+  return true;
+};
 
 startLanguage();
 showSound(soundOn());

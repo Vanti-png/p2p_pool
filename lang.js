@@ -15,6 +15,7 @@ export const TEXTS = {
     room: "Room", close: "Close", cancel: "Cancel",
     gameOver: "Game over", rematch: "Rematch", youWin: "You win!", youLose: "You lose",
     chat: "Chat", message: "Message", messageHint: "Type a message", send: "Send",
+    sendLink: "Send invite link", noChat: "(The Android app has no chat.)", privacy: "Privacy",
     soundOn: "Sound on", soundOff: "Sound off", quit: "Quit", yes: "Yes", no: "No", ok: "OK",
 
     solids: "solids", stripes: "stripes",
@@ -58,6 +59,7 @@ export const TEXTS = {
     room: "Oda", close: "Kapat", cancel: "İptal",
     gameOver: "Oyun bitti", rematch: "Rövanş", youWin: "Kazandın!", youLose: "Kaybettin",
     chat: "Sohbet", message: "Mesaj", messageHint: "Mesaj yaz", send: "Gönder",
+    sendLink: "Davet linkini gönder", noChat: "(Android uygulamasında sohbet yok.)", privacy: "Gizlilik",
     soundOn: "Ses açık", soundOff: "Ses kapalı", quit: "Çık", yes: "Evet", no: "Hayır", ok: "Tamam",
 
     solids: "düz", stripes: "çizgili",
