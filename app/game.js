@@ -34,6 +34,7 @@ let shot = null; // the running shot: {ev, start, rolling, pull, steps}
 let drops = [];
 let shotCount = 0;
 let deadline = 0;
+let paused = null; // time left on the turn clock while the connection is away
 let patience = 0; // when to stop waiting for the opponent's "pass"
 let rivalResult = null; // how the opponent's last shot ended here, until their own result arrives
 let message = null; // {text, foul}
@@ -185,7 +186,7 @@ function describe(r, shooter) {
 }
 
 /** Runs whenever a turn starts or the game ends. */
-function afterChange(ahead = 0) {
+function afterChange(ahead, left) {
   shot = null;
   drag = null;
   canvas.style.cursor = "";
@@ -196,7 +197,7 @@ function afterChange(ahead = 0) {
     showResult();
   } else {
     pointAtNearest();
-    startClock(ahead);
+    startClock(ahead, left);
     if (g.turn === me) play("turn");
     else if (mode === "bot") runBot();
   }
@@ -217,7 +218,7 @@ function pointAtNearest() {
   }
 }
 
-/** saved: {g, n, again} of a running game, for a player who comes back to it. */
+/** saved: {g, n, again, left} of a running game, for a player who comes back to it. */
 function startGame(seed, breaker, saved) {
   g = saved?.g ?? newGame(seed, breaker);
   options.breaker = breaker;
@@ -232,7 +233,7 @@ function startGame(seed, breaker, saved) {
   $("hud").hidden = $("bar").hidden = false;
   $("chatButton").hidden = mode !== "online";
   view.resize();
-  afterChange();
+  afterChange(0, saved?.left);
 }
 
 // ---------------------------------------------------------------- bot
@@ -365,13 +366,17 @@ function watch() {
   else if (!needed && watcher) { clearInterval(watcher); watcher = 0; }
 }
 
-function startClock(ahead = 0) {
-  deadline = options.limit ? Date.now() + options.limit * 1000 : 0;
+/** left: milliseconds for this turn. It stands still while the opponent is away. */
+function startClock(ahead = 0, left = options.limit * 1000) {
+  deadline = options.limit ? Date.now() + left : 0;
   patience = deadline + ahead + GRACE_MS;
+  paused = deadline && mode === "online" && !connected ? left : null;
 }
 
+const timeLeft = () => paused ?? deadline - Date.now();
+
 function showClock() {
-  const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+  const left = Math.max(0, Math.ceil(timeLeft() / 1000));
   if ($("clock").textContent !== String(left)) $("clock").textContent = left;
   $("clock").classList.toggle("low", left <= 5);
 }
@@ -482,6 +487,7 @@ function reconnect() {
 }
 
 function dropped(text) {
+  if (connected && deadline && playing()) paused = timeLeft();
   connected = greeting = false;
   cancelDrag();
   if (mode === "online") setMessage(text);
@@ -536,8 +542,9 @@ function handle(m) {
     names = [myName(), cleanName(m.name) || t("opponent")];
     connected = true;
     if (mode === "online") {
+      // The clock goes on where it stopped, even below zero: coming back must not earn extra time.
+      if (playing() && deadline) startClock(0, timeLeft());
       sendStart(null, g);
-      if (playing()) startClock();
       setMessage(t("back", { name: names[1] }));
       watch();
     } else {
@@ -601,12 +608,11 @@ function begin(breaker) {
 }
 
 function sendStart(seed, state, breaker = options.breaker) {
-  link.send({ t: "start", names, wins, limit: options.limit, seed, breaker, g: state, n: shotCount, again: wantsAgain });
+  link.send({ t: "start", names, wins, limit: options.limit, seed, breaker, g: state, n: shotCount, again: wantsAgain, left: Math.max(0, timeLeft()) });
 }
 
 function opponentLeft() {
   link.drop();
-  connected = false;
   wantsAgain[1 - me] = false;
   if (mode !== "online") return isHost ? undefined : toMenu();
   if (g.winner !== null) showRematch();
@@ -694,6 +700,7 @@ function toMenu() {
   shot = drag = null;
   drops = [];
   deadline = 0;
+  paused = null;
   mode = "menu";
   g = newGame(Date.now(), 0);
   view.resetBalls();

@@ -43,9 +43,10 @@ export function cleanStart(m) {
   if (!LIMITS.includes(m.limit) || !side(m.breaker)) return null;
   const g = m.g ? cleanState(m.g) : null;
   if (m.g ? !g || !count(m.n) : !count(m.seed)) return null;
+  const full = m.limit * 1000, left = Number.isFinite(m.left) ? Math.max(0, Math.min(full, m.left)) : full;
   return {
     names: m.names.map((n) => cleanText(n, 16)), wins: [...m.wins], limit: m.limit, breaker: m.breaker, seed: m.seed,
-    saved: g && { g, n: m.n, again: [0, 1].map((i) => m.again?.[i] === true) },
+    saved: g && { g, n: m.n, again: [0, 1].map((i) => m.again?.[i] === true), left },
   };
 }
 

@@ -56,7 +56,10 @@ test("start messages", () => {
   const ok = { t: "start", names: ["A", "B"], wins: [1, 2], limit: 30, seed: 5, breaker: 1, g: null, n: 0 };
   assert.deepEqual(cleanStart(ok), { names: ["A", "B"], wins: [1, 2], limit: 30, seed: 5, breaker: 1, saved: null });
   const back = { ...ok, seed: null, g: send(newGame(1, 0)), n: 7, again: [true, "x"] };
-  assert.deepEqual(cleanStart(back).saved, { g: back.g, n: 7, again: [true, false] });
+  assert.deepEqual(cleanStart(back).saved, { g: back.g, n: 7, again: [true, false], left: 30000 });
+  for (const [left, want] of [[1200, 1200], [-5, 0], [1e9, 30000], [null, 30000], ["5", 30000]]) {
+    assert.equal(cleanStart({ ...back, left }).saved.left, want, `left ${left}`);
+  }
   for (const change of [
     { names: [] }, { names: "AB" }, { wins: [] }, { wins: [1, NaN] }, { wins: [-1, 0] }, { wins: [0.5, 0] },
     { limit: -5 }, { limit: 1 }, { limit: "30" }, { breaker: 2 }, { seed: null }, { seed: "1" }, { g: {} },
