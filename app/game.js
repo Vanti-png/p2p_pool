@@ -284,6 +284,11 @@ function aimAt(x, y) {
   if (d > 0.6) { aim.dx = (x - c.x) / d; aim.dy = (y - c.y) / d; }
 }
 
+function pullTo(x, y) {
+  const back = (drag.x - x) * aim.dx + (drag.y - y) * aim.dy;
+  aim.power = Math.max(0, Math.min(1, back / PULL));
+}
+
 canvas.addEventListener("pointerdown", (e) => {
   unlockSound();
   if (!myTurn() || drag || e.button !== 0) return;
@@ -308,8 +313,7 @@ canvas.addEventListener("pointermove", (e) => {
     aimAt(x, y);
     canvas.style.cursor = g.hand && Math.hypot(x - c.x, y - c.y) < 0.8 ? "grab" : "crosshair";
   } else if (drag.kind === "pull") {
-    const back = (drag.x - x) * aim.dx + (drag.y - y) * aim.dy;
-    aim.power = Math.max(0, Math.min(1, back / PULL));
+    pullTo(x, y);
   } else if (drag.kind === "aim") {
     const a = Math.atan2(y - c.y, x - c.x) - drag.angle;
     aim.dx = Math.cos(a); aim.dy = Math.sin(a);
@@ -324,6 +328,8 @@ canvas.addEventListener("pointermove", (e) => {
 
 canvas.addEventListener("pointerup", (e) => {
   if (!drag || drag.id !== e.pointerId) return;
+  // A busy phone can skip the last moves, so the place where the finger left counts.
+  if (drag.kind === "pull") pullTo(...pointer(e));
   const { kind } = drag, power = aim.power;
   drag = null;
   if (giveUpTurn()) return;

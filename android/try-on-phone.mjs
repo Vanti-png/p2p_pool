@@ -88,10 +88,8 @@ const stage = JSON.parse(await page(`(() => {
   return JSON.stringify({ x: (r.left + r.width / 2) * d, y: (r.top + r.height / 2) * d, unit: Math.min(r.height / 51, r.width / 28.6) * d });
 })()`));
 const touch = (at) => `${Math.round(stage.x)} ${Math.round(stage.y + at * stage.unit)}`;
-await page(`window.seen = []; for (const t of ["pointerdown", "pointermove", "pointerup", "pointercancel"]) document.getElementById("canvas").addEventListener(t, (e) => seen.push([t, Math.round(e.clientY), Math.round(performance.now())].join(" ")), true)`);
 const before = await page(`document.getElementById("status").textContent`);
 shell(`input swipe ${touch(-16)} ${touch(-23)} 700`);
-console.log("-- pointer", await page("JSON.stringify([devicePixelRatio, innerWidth, innerHeight, ...seen])"));
 await until("the shot changes the game", async () => (await page(`document.getElementById("status").textContent`)) !== before);
 await wait(1500);
 picture("3-shot");
@@ -162,6 +160,7 @@ await until("the menu is back", () => shown("menu"));
 console.log("-- privacy link and leaving");
 await tap("privacy");
 await until("the privacy policy opens in the browser", () => !inFront());
+await wait(10000); // a browser that starts for the first time opens several screens
 shell(`am start -W -n ${APP}/.MainActivity`);
 await until("the app is in front again", inFront);
 assert.equal(await shown("menu"), true);
