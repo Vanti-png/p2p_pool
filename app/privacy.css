@@ -1,0 +1,6 @@
+body { margin: 0; background: #fff; color: #000; font: 16px/1.55 "Segoe UI", system-ui, sans-serif; }
+main { max-width: 720px; margin: auto; padding: 16px; overflow-wrap: anywhere; }
+h1 { font-size: 26px; font-weight: 400; color: #003399; }
+h2 { font-size: 19px; font-weight: 400; color: #003399; margin-top: 28px; }
+a { color: #0066cc; }
+hr { margin: 40px 0; border: 0; border-top: 1px solid #a0afc3; }

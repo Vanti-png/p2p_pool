@@ -1,0 +1,94 @@
+name: Android
+
+on:
+  push:
+    branches: [main, android]
+    paths: [android/**, app/**, package.json, .github/workflows/android.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - run: node --test
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v6
+        with: { gradle-version: 9.6.1 }
+
+      - name: Build the test app
+        working-directory: android
+        run: gradle --no-daemon lintDebug assembleDebug
+
+      # ANDROID_KEY and ANDROID_KEY_PASSWORD come from android/make-key.mjs.
+      - name: Build the Google Play file
+        working-directory: android
+        env:
+          ANDROID_KEY: ${{ secrets.ANDROID_KEY }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEY" ]; then
+            export ANDROID_KEY_FILE="$RUNNER_TEMP/upload.p12"
+            echo "$ANDROID_KEY" | base64 -d > "$ANDROID_KEY_FILE"
+            trap 'rm -f "$ANDROID_KEY_FILE"' EXIT
+            echo "AAB_NAME=p2p_pool-google-play" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No upload key yet, so the .aab is unsigned and Google Play will refuse it. Run: node android/make-key.mjs"
+            echo "AAB_NAME=p2p_pool-unsigned" >> "$GITHUB_ENV"
+          fi
+          gradle --no-daemon --no-configuration-cache bundleRelease
+          if [ -n "$ANDROID_KEY" ]; then jarsigner -verify build/outputs/bundle/release/*.aab | grep "jar verified"; fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.AAB_NAME }}
+          path: android/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: p2p_pool-test-apk
+          path: android/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+  phone:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@v8
+        with: { name: p2p_pool-test-apk, path: apk }
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Play on an emulated phone
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 36
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          script: node android/try-on-phone.mjs apk/*.apk screenshots
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screenshots
+          path: screenshots
