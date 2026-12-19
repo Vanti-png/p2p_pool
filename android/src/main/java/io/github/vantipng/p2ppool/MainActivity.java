@@ -1,5 +1,7 @@
 package io.github.vantipng.p2ppool;
 
+import android.annotation.SuppressLint;
+import android.annotation.TargetApi;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
@@ -62,7 +64,7 @@ public class MainActivity extends Activity {
     }
 
     /** Leaves room for the system bars, the camera cutout and the keyboard. */
-    @android.annotation.TargetApi(30)
+    @TargetApi(30)
     private static WindowInsets keepClearOfBars(View root, WindowInsets insets) {
         Insets i = insets.getInsets(
                 WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
@@ -78,6 +80,7 @@ public class MainActivity extends Activity {
 
     /** Android 12 and older. Newer versions use the callback registered above. */
     @Override
+    @SuppressLint("GestureBackNavigation")
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
         back();
