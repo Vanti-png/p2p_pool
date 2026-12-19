@@ -1,5 +1,7 @@
 // Every text the player sees, in both languages. {name} style gaps are filled in by t().
 
+import { store } from "./store.js";
+
 export const TEXTS = {
   en: {
     pageInfo: "Send a friend a link and play 8-ball pool.",
@@ -98,12 +100,13 @@ export function t(key, values = {}) {
 
 /** The saved choice, otherwise the language of the browser or Windows. */
 export function startLanguage() {
-  const saved = localStorage.getItem("language");
-  setLanguage(TEXTS[saved] ? saved : navigator.language.toLowerCase().startsWith("tr") ? "tr" : "en");
+  const saved = store.get("language");
+  setLanguage(Object.hasOwn(TEXTS, saved) ? saved : navigator.language.toLowerCase().startsWith("tr") ? "tr" : "en");
 }
 
 /** Elements name their text in data-t, or data-t-<attribute> for an attribute. */
 export function setLanguage(name) {
+  if (!Object.hasOwn(TEXTS, name)) return;
   current = name;
   document.documentElement.lang = name;
   for (const el of document.querySelectorAll("[data-t]")) el.textContent = t(el.dataset.t);
