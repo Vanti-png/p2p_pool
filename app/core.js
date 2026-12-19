@@ -8,6 +8,7 @@ export const R = 0.5;
 export const HEAD_X = -11;
 export const MAX_SPEED = 130;
 export const DT = 1 / 500;
+export const MAX_STEPS = 30000; // a minute; real shots take well under half of that
 
 const SLIDE = 34;
 const ROLL = 5.5;
@@ -95,6 +96,11 @@ export function step(balls, ev) {
     for (const s of SEGMENTS) cushion(b, s, ev);
   }
   return true;
+}
+
+/** Stops every ball where it is, for a shot that reached MAX_STEPS. */
+export function halt(balls) {
+  for (const b of balls) b.vx = b.vy = b.rx = b.ry = 0;
 }
 
 function collide(a, b, ev) {
@@ -213,12 +219,18 @@ export function canPlace(g, x, y) {
   return g.balls.every((b) => b.id === 0 || b.in || (b.x - x) ** 2 + (b.y - y) ** 2 >= 1.0001);
 }
 
-function freeSpot(g, x0) {
-  for (let i = 0; i < 300; i++) {
-    const x = x0 + (i % 2 ? -1 : 1) * Math.ceil(i / 2) * 0.1;
-    if (Math.abs(x) <= 21.5 && g.balls.every((b) => b.in || (b.x - x) ** 2 + b.y ** 2 >= 1.0001)) return x;
+/** Puts a ball back on the table: at (x0, 0) or the nearest free place, along the middle line first. */
+function putBack(g, ball, x0) {
+  for (let row = 0; row <= 42; row++) {
+    const y = (row % 2 ? -1 : 1) * Math.ceil(row / 2) * 0.5;
+    for (let i = 0; i < 300; i++) {
+      const x = x0 + (i % 2 ? -1 : 1) * Math.ceil(i / 2) * 0.1;
+      if (Math.abs(x) > 21.5) continue;
+      if (!g.balls.every((b) => b.in || (b.x - x) * (b.x - x) + (b.y - y) * (b.y - y) >= 1.0001)) continue;
+      ball.x = x; ball.y = y; ball.in = false;
+      return;
+    }
   }
-  return x0;
 }
 
 export function strike(g, vx, vy) {
@@ -247,8 +259,7 @@ export function settle(g, ev) {
       g.hand = false;
       return { foul, winner: g.winner, early: !onEight };
     }
-    const eight = g.balls[8];
-    eight.x = freeSpot(g, 11); eight.y = 0; eight.in = false;
+    putBack(g, g.balls[8], 11);
   }
 
   let grouped = false;
@@ -262,10 +273,7 @@ export function settle(g, ev) {
   const keeps = !foul && ev.potted.some((id) => groupOf(id) !== null && groupOf(id) === g.groups[me]);
   if (!keeps) g.turn = other;
   g.hand = !!foul;
-  if (g.balls[0].in) {
-    const c = g.balls[0];
-    c.x = freeSpot(g, HEAD_X); c.y = 0; c.in = false;
-  }
+  if (g.balls[0].in) putBack(g, g.balls[0], HEAD_X);
   return { foul, grouped, keeps };
 }
 
@@ -273,7 +281,8 @@ export function settle(g, ev) {
 export function simulate(g, vx, vy) {
   const ev = newEvents();
   strike(g, vx, vy);
-  for (let i = 0; i < 30000 && step(g.balls, ev); i++) ev.sounds.length = 0;
+  for (let i = 0; i < MAX_STEPS && step(g.balls, ev); i++) ev.sounds.length = 0;
+  halt(g.balls);
   return ev;
 }
 

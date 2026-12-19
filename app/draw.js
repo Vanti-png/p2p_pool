@@ -88,8 +88,9 @@ export class View {
     return b.canvas;
   }
 
-  /** Small picture of a ball for the score bar. */
+  /** Small picture of a ball for the score bar, empty until load() is done. */
   icon(id) {
+    if (!this.atlas) return "";
     const c = document.createElement("canvas");
     paintBall(c, id, [1, 0, 0, 0, 1, 0, 0, 0, 1], makeLens(44), this.atlas);
     return c.toDataURL();
@@ -99,6 +100,8 @@ export class View {
    * scene: {balls, drops: [{id,x,y,k}], aim: {x,y,dx,dy,pull,power,guide}, hand: bool}
    */
   draw(scene) {
+    // No pictures yet, or the page was opened in a window without a size.
+    if (!this.atlas || !this.lens) return;
     const { ctx, dpr, scale } = this;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);

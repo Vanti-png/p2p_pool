@@ -1,12 +1,14 @@
 // All sounds are synthesised, so there are no audio files to load.
 
+import { store } from "./store.js";
+
 let ctx, noise, sleepTimer;
-let on = localStorage.getItem("sound") !== "off";
+let on = store.get("sound") !== "off";
 
 export const soundOn = () => on;
 export function toggleSound() {
   on = !on;
-  localStorage.setItem("sound", on ? "on" : "off");
+  store.set("sound", on ? "on" : "off");
   return on;
 }
 
@@ -50,9 +52,9 @@ const SOUNDS = {
 
 export function play(name, speed = 60) {
   if (!on || !ctx) return;
-  ctx.resume();
+  ctx.resume().catch(() => {});
   SOUNDS[name](Math.min(1, 0.08 + speed / 60));
   // A running audio engine costs CPU even in silence.
   clearTimeout(sleepTimer);
-  sleepTimer = setTimeout(() => ctx.suspend(), 1500);
+  sleepTimer = setTimeout(() => ctx.suspend().catch(() => {}), 1500);
 }

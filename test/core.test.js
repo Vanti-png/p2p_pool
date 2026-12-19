@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  DT, MAX_SPEED, canPlace, clone, groupOf, newEvents, newGame, raycast, randomizer, remaining, settle, simulate, step,
+  DT, MAX_SPEED, MAX_STEPS, canPlace, clone, groupOf, newEvents, newGame, raycast, randomizer, remaining, settle, simulate, step,
   strike, think,
 } from "../app/core.js";
 
@@ -98,6 +98,31 @@ test("eight on the break is put back", () => {
   settle(g, { first: 1, potted: [8] });
   assert.equal(g.winner, null);
   assert.equal(g.balls[8].in, false);
+});
+
+test("a ball goes back to a free place even when the middle line is full", () => {
+  const g = newGame(1, 0);
+  // Leaves no gap on the middle line within reach of the eight's spot.
+  g.balls[0].x = -14;
+  g.balls.slice(1).forEach((b, i) => { if (b.id !== 8) { b.x = 11 + (i - 7) * 1.5; b.y = 0; } });
+  g.balls[8].in = true;
+  settle(g, { first: 1, potted: [8] });
+  const e = g.balls[8];
+  assert.ok(Math.abs(e.x) <= 21.5 && Math.abs(e.y) <= 10.5);
+  for (const b of g.balls) if (b !== e && !b.in) assert.ok(Math.hypot(b.x - e.x, b.y - e.y) >= 1, `on top of ${b.id}`);
+});
+
+test("a shot with absurd speed or spin still ends", () => {
+  for (const spin of [1e6, 1e308, NaN]) {
+    const g = newGame(1, 0);
+    g.balls[0].rx = spin;
+    g.balls[3].ry = -spin;
+    let n = 0;
+    const ev = newEvents();
+    simulate(g, 10, 0);
+    while (step(g.balls, ev)) assert.ok(++n < MAX_STEPS);
+    assert.equal(n, 0);
+  }
 });
 
 test("last own ball and the eight in one shot still loses", () => {

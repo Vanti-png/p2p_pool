@@ -1,17 +1,21 @@
 import {
-  DT, HEAD_X, MAX_SPEED, canPlace, clone, isTarget, newEvents, newGame, raycast, remaining, settle, step, strike, think,
+  DT, HEAD_X, MAX_SPEED, MAX_STEPS, canPlace, clone, halt, isTarget, newEvents, newGame, raycast, remaining, settle, step,
+  strike, think,
 } from "./core.js";
 import { View } from "./draw.js";
 import { language, setLanguage, startLanguage, t } from "./lang.js";
+import { cleanShot, cleanStart, cleanState, cleanText, limiter } from "./messages.js";
 import { Link, cleanCode } from "./net.js";
 import { play, soundOn, toggleSound, unlockSound } from "./sound.js";
+import { store } from "./store.js";
 
 /** Address of the published game. The .exe needs it to make invite links; empty = only the code is shown. */
-const SITE = "";
+const SITE = "https://vanti-png.github.io/p2p_pool/";
 
 const PULL = 8; // how far the cue is drawn back for full power, in table units
 const STRIKE_MS = 70;
 const DROP_MS = 260;
+const GRACE_MS = 5000; // extra time before the turn of a silent opponent is taken away
 
 const $ = (id) => document.getElementById(id);
 const view = new View($("stage"), $("canvas"), $("table"));
@@ -26,10 +30,12 @@ let botLevel = "medium";
 
 let aim = { dx: 1, dy: 0, power: 0 };
 let drag = null; // {kind: "pull" | "aim" | "place", ...}
-let shot = null; // the running shot: {ev, start, rolling, pull}
+let shot = null; // the running shot: {ev, start, rolling, pull, steps}
 let drops = [];
 let shotCount = 0;
 let deadline = 0;
+let patience = 0; // when to stop waiting for the opponent's "pass"
+let rivalResult = null; // how the opponent's last shot ended here, until their own result arrives
 let message = null; // {text, foul}
 
 let link = null;
@@ -40,6 +46,7 @@ let retries = 0;
 let retryTimer = 0;
 let inbox = [];
 let wantsAgain = [false, false];
+let greeting = false; // a connection was just opened: one "hello" or "start" may follow
 let botRun = 0;
 
 const playing = () => mode !== "menu" && g.winner === null;
@@ -85,12 +92,14 @@ function scene() {
 
 function shoot(vx, vy) {
   const speed = Math.hypot(vx, vy);
-  shot = { ev: newEvents(), vx, vy, dx: vx / speed, dy: vy / speed, speed, pullFrom: aim.power * PULL, rolling: false, owed: 0 };
+  shot = { ev: newEvents(), vx, vy, dx: vx / speed, dy: vy / speed, speed, pullFrom: aim.power * PULL, rolling: false, owed: 0, steps: 0 };
   shot.pull = shot.pullFrom;
   shotCount++;
   aim.power = 0; aim.shown = false;
   drag = null;
   message = null;
+  rivalResult = null;
+  canvas.style.cursor = "";
   deadline = 0;
   lastTime = shot.start = performance.now();
   updateBars();
@@ -102,6 +111,13 @@ function launch() {
   shot.rolling = true;
   play("cue", shot.speed);
   strike(g, shot.vx, shot.vy);
+}
+
+/** One step of the running shot. Both players stop a shot that never ends after the same number of steps. */
+function stepShot() {
+  if (shot.steps++ < MAX_STEPS) return step(g.balls, shot.ev);
+  halt(g.balls);
+  return false;
 }
 
 function advance(now) {
@@ -117,7 +133,7 @@ function advance(now) {
   const turned = g.balls.map(() => [0, 0]);
   let moving = true;
   for (shot.owed += dt; shot.owed >= DT && moving; shot.owed -= DT) {
-    moving = step(g.balls, shot.ev);
+    moving = stepShot();
     for (const b of g.balls) { turned[b.id][0] += b.rx * DT; turned[b.id][1] += b.ry * DT; }
   }
   for (const b of g.balls) {
@@ -133,18 +149,23 @@ function advance(now) {
 function finishNow() {
   if (!shot) return;
   if (!shot.rolling) launch();
-  while (step(g.balls, shot.ev)) shot.ev.sounds.length = 0;
+  while (stepShot()) shot.ev.sounds.length = 0;
   endShot();
   redraw();
 }
 
 function endShot() {
   const shooter = g.turn, ev = shot.ev;
+  // Worked out at once in a hidden tab: the opponent may still be watching this shot roll.
+  const ahead = Math.max(0, shot.steps * DT * 1000 - (performance.now() - shot.start));
   shot = null;
   const r = settle(g, ev);
   message = describe(r, shooter);
-  if (mode === "online" && shooter === me) link.send({ t: "end", n: shotCount, g });
-  afterChange();
+  if (mode === "online") {
+    if (shooter === me) link.send({ t: "end", n: shotCount, g });
+    else rivalResult = JSON.stringify(g);
+  }
+  afterChange(ahead);
 }
 
 const GROUPS = ["solids", "stripes"];
@@ -164,9 +185,10 @@ function describe(r, shooter) {
 }
 
 /** Runs whenever a turn starts or the game ends. */
-function afterChange() {
+function afterChange(ahead = 0) {
   shot = null;
   drag = null;
+  canvas.style.cursor = "";
   aim.power = 0;
   aim.shown = false;
   if (g.winner !== null) {
@@ -174,7 +196,7 @@ function afterChange() {
     showResult();
   } else {
     pointAtNearest();
-    if (options.limit) deadline = Date.now() + options.limit * 1000;
+    startClock(ahead);
     if (g.turn === me) play("turn");
     else if (mode === "bot") runBot();
   }
@@ -195,11 +217,14 @@ function pointAtNearest() {
   }
 }
 
-function startGame(seed, breaker, state) {
-  g = state ?? newGame(seed, breaker);
+/** saved: {g, n, again} of a running game, for a player who comes back to it. */
+function startGame(seed, breaker, saved) {
+  g = saved?.g ?? newGame(seed, breaker);
   options.breaker = breaker;
-  shotCount = 0;
-  wantsAgain = [false, false];
+  shotCount = saved?.n ?? 0;
+  wantsAgain = saved?.again ?? [false, false];
+  if (g.winner !== null) wins[g.winner]--; // afterChange() counts it again
+  rivalResult = null;
   message = null;
   drops = [];
   view.resetBalls();
@@ -297,6 +322,7 @@ canvas.addEventListener("pointerup", (e) => {
   if (!drag || drag.id !== e.pointerId) return;
   const { kind } = drag, power = aim.power;
   drag = null;
+  if (giveUpTurn()) return;
   if (kind === "pull" && power > 0.06 && myTurn()) {
     const c = g.balls[0], v = speedOf(power), vx = aim.dx * v, vy = aim.dy * v;
     if (mode === "online") link.send({ t: "shot", n: shotCount + 1, x: c.x, y: c.y, vx, vy, power });
@@ -313,6 +339,7 @@ function cancelDrag() {
   if (!drag) return;
   drag = null;
   aim.power = 0;
+  sendAim(true);
   redraw();
 }
 canvas.addEventListener("pointercancel", cancelDrag);
@@ -338,24 +365,40 @@ function watch() {
   else if (!needed && watcher) { clearInterval(watcher); watcher = 0; }
 }
 
+function startClock(ahead = 0) {
+  deadline = options.limit ? Date.now() + options.limit * 1000 : 0;
+  patience = deadline + ahead + GRACE_MS;
+}
+
+function showClock() {
+  const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+  if ($("clock").textContent !== String(left)) $("clock").textContent = left;
+  $("clock").classList.toggle("low", left <= 5);
+}
+
 function tick() {
   // Covered or minimised windows get few frames or none; the shot must still go on.
   if (shot && performance.now() - lastTime > 400) advance(performance.now());
   if (!deadline || !playing() || (mode === "online" && !connected)) return;
-  const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
-  if ($("clock").textContent !== String(left)) {
-    $("clock").textContent = left;
-    $("clock").classList.toggle("low", left <= 5);
-  }
-  if (left === 0 && myTurn()) {
-    link.send({ t: "pass", n: shotCount });
-    passTurn();
-  }
+  showClock();
+  // A frozen opponent passes on their own too once they wake up, so both games stay the same.
+  if (!giveUpTurn() && !shot && g.turn !== me && Date.now() > patience) passTurn();
 }
 
+/** Passes the turn once my own time is up. */
+function giveUpTurn() {
+  if (!deadline || Date.now() < deadline || !myTurn()) return false;
+  link.send({ t: "pass", n: shotCount });
+  passTurn();
+  return true;
+}
+
+/** Running out of time is a foul: the other player gets ball in hand. */
 function passTurn() {
-  message = { text: g.turn === me ? t("myTimeout") : t("theirTimeout", { name: names[g.turn] }) };
+  message = { text: g.turn === me ? t("myTimeout") : t("theirTimeout", { name: names[g.turn] }), foul: true };
   g.turn = 1 - g.turn;
+  g.hand = true;
+  rivalResult = null;
   afterChange();
 }
 
@@ -363,16 +406,33 @@ function passTurn() {
 
 const ERRORS = { "no-room": "noRoom", timeout: "timeout", network: "network", full: "full" };
 
-const finite = (...v) => v.every(Number.isFinite);
+const chatAllowed = limiter(5, 1000);
+const chatSoundAllowed = limiter(1, 1000);
+const aimAllowed = limiter(30, 1000); // an honest player sends about 13 per second
 
-function validState(s) {
-  return s && Array.isArray(s.balls) && s.balls.length === 16 && (s.turn === 0 || s.turn === 1) &&
-    [null, 0, 1].includes(s.winner) && Array.isArray(s.groups) && s.groups.length === 2 &&
-    s.groups.every((v) => [null, 0, 1].includes(v)) &&
-    s.balls.every((b, i) => b && b.id === i && finite(b.x, b.y, b.vx, b.vy, b.rx, b.ry) && typeof b.in === "boolean");
+/** Ends any earlier connection and opens the room or joins it with a new one. */
+function connect(on, start) {
+  dropLink();
+  const l = (link = new Link(on));
+  start(l).catch(() => l === link && fail("network"));
+}
+
+function dropLink() {
+  clearTimeout(retryTimer);
+  retryTimer = 0;
+  link?.close();
+  link = null;
+  connected = greeting = false;
+  inbox = [];
+}
+
+/** Keeps the room being played in the address, so that a page refresh leads back to it. */
+function setHash(code) {
+  if (location.hash || code) history.replaceState(null, "", location.pathname + location.search + (code && `#${code}`));
 }
 
 function openRoom() {
+  setHash("");
   isHost = true;
   me = 0;
   const limit = +document.querySelector("[name=limit]:checked").value;
@@ -380,17 +440,16 @@ function openRoom() {
   wins = [0, 0];
   names = [myName(), t("opponent")];
   showLobby(t("makingRoom"), "", "");
-  link = new Link({
+  connect({
     code(code) {
       roomCode = code;
       showLobby(t("roomCode"), code, t("waiting"));
     },
-    open() {},
+    open() { greeting = true; },
     message: receive,
     lost: () => dropped(t("opponentLost")),
     error: fail,
-  });
-  link.host().catch(() => fail("network"));
+  }, (l) => l.host());
 }
 
 function joinRoom(code) {
@@ -399,14 +458,15 @@ function joinRoom(code) {
   me = 1;
   roomCode = code;
   retries = 0;
+  setHash(code);
+  $("code").value = code;
   showLobby(t("connecting"), code, "");
-  link = new Link({
-    open() { retries = 0; link.send({ t: "hello", name: myName() }); },
+  connect({
+    open() { retries = 0; greeting = true; link.send({ t: "hello", name: myName() }); },
     message: receive,
     lost: reconnect,
     error: (kind) => (mode === "online" ? reconnect() : fail(kind)),
-  });
-  link.join(code).catch(() => fail("network"));
+  }, (l) => l.join(code));
 }
 
 /** Keeps trying until the opponent is back or the player leaves. */
@@ -422,7 +482,7 @@ function reconnect() {
 }
 
 function dropped(text) {
-  connected = false;
+  connected = greeting = false;
   cancelDrag();
   if (mode === "online") setMessage(text);
 }
@@ -433,9 +493,12 @@ function fail(kind) {
 }
 
 function receive(m) {
-  if (m.t === "full") return fail("full");
-  if (m.t === "chat") return typeof m.text === "string" && addChat(names[1 - me], m.text.slice(0, 200), false);
-  if (m.t === "aim") return receiveAim(m);
+  if (m.t === "full") return isHost ? undefined : fail("full");
+  if (m.t === "chat") {
+    const text = chatAllowed() && cleanText(m.text, 200);
+    return text ? addChat(names[1 - me], text, false) : undefined;
+  }
+  if (m.t === "aim") return aimAllowed() ? receiveAim(m) : undefined;
   if (m.t === "bye") return opponentLeft();
   // Everything that changes the game waits until the running shot has come to rest here too.
   inbox.push(m);
@@ -444,11 +507,22 @@ function receive(m) {
 }
 
 function drainInbox() {
-  while (inbox.length && !shot) handle(inbox.shift());
+  while (inbox.length && !shot) {
+    // After a frozen tab wakes up, my turn may be long over: pass first, then read what happened since.
+    if (!giveUpTurn()) handle(inbox.shift());
+  }
+}
+
+/** The two games went apart. The guest comes back and takes over the host's. */
+function resync() {
+  console.warn("games differ, reconnecting");
+  inbox = [];
+  link.restart();
 }
 
 function receiveAim(m) {
-  if (mode !== "online" || shot || g.turn === me || m.n !== shotCount || !finite(m.x, m.y, m.dx, m.dy, m.power)) return;
+  if (mode !== "online" || shot || g.turn === me || m.n !== shotCount) return;
+  if (![m.x, m.y, m.dx, m.dy, m.power].every(Number.isFinite)) return;
   if (g.hand && canPlace(g, m.x, m.y)) { g.balls[0].x = m.x; g.balls[0].y = m.y; }
   const l = Math.hypot(m.dx, m.dy) || 1;
   aim = { dx: m.dx / l, dy: m.dy / l, power: Math.max(0, Math.min(1, m.power)), shown: true };
@@ -457,12 +531,14 @@ function receiveAim(m) {
 
 function handle(m) {
   if (m.t === "hello" && isHost) {
+    if (!greeting) return;
+    greeting = false;
     names = [myName(), cleanName(m.name) || t("opponent")];
     connected = true;
     if (mode === "online") {
       sendStart(null, g);
+      if (playing()) startClock();
       setMessage(t("back", { name: names[1] }));
-      if (options.limit && playing()) deadline = Date.now() + options.limit * 1000;
       watch();
     } else {
       mode = "online";
@@ -470,37 +546,50 @@ function handle(m) {
       begin(first);
     }
   } else if (m.t === "start" && !isHost) {
-    if (!Array.isArray(m.names) || !Array.isArray(m.wins) || !finite(m.limit, m.breaker, ...m.wins)) return;
-    if (m.g ? !validState(m.g) : !finite(m.seed)) return;
+    const s = cleanStart(m);
+    if (!s) return;
+    if (!greeting) {
+      // Within a connection only an agreed rematch may start a game, and it keeps the score and the rules.
+      if (connected && g.winner !== null && wantsAgain[me] && !s.saved) startGame(s.seed, s.breaker);
+      return;
+    }
+    greeting = false;
     connected = true;
     mode = "online";
-    names = m.names.map((n) => cleanName(n) || t("opponent"));
-    wins = m.wins.slice(0, 2);
-    options = { limit: m.limit };
-    startGame(m.seed, m.breaker === 1 ? 1 : 0, m.g);
-    if (m.g) { shotCount = m.n; if (g.winner !== null) wins[g.winner]--; updateBars(); }
+    names = s.names.map((n) => n || t("opponent"));
+    wins = s.wins;
+    options = { limit: s.limit };
+    startGame(s.seed, s.breaker, s.saved);
   } else if (mode !== "online") {
     return;
   } else if (m.t === "shot") {
-    if (g.turn === me || m.n !== shotCount + 1 || g.winner !== null || !finite(m.x, m.y, m.vx, m.vy)) return;
-    const speed = Math.hypot(m.vx, m.vy);
+    const s = cleanShot(m);
+    if (!s || g.winner !== null) return;
+    const speed = Math.hypot(s.vx, s.vy);
     if (speed === 0 || speed > MAX_SPEED * 1.001) return;
-    if (g.hand && canPlace(g, m.x, m.y)) { g.balls[0].x = m.x; g.balls[0].y = m.y; }
+    if (g.turn === me || m.n !== shotCount + 1) return resync();
+    if (g.hand && canPlace(g, s.x, s.y)) { g.balls[0].x = s.x; g.balls[0].y = s.y; }
     aim.power = powerOf(speed);
-    shoot(m.vx, m.vy);
+    shoot(s.vx, s.vy);
   } else if (m.t === "end") {
-    // Both sides compute the same result; if they ever differ, the shooter's counts.
-    if (m.n !== shotCount || !validState(m.g) || JSON.stringify(m.g) === JSON.stringify(g)) return;
-    console.warn("shot results differ, using the shooter's", m.n);
+    // Both sides compute the same result; if they ever differ, the shooter's counts. But it counts
+    // once per shot, and nobody can win or avoid losing just by saying so.
+    if (m.n !== shotCount || !rivalResult) return;
+    const s = cleanState(m.g), same = s && JSON.stringify(s) === rivalResult;
+    rivalResult = null;
+    if (!s || same) return;
+    console.warn("shot results differ", m.n);
+    if (s.winner !== g.winner || s.breaking !== g.breaking) return;
     if (g.winner !== null) wins[g.winner]--;
-    g = m.g;
+    g = s;
+    message = null;
     show(null);
     afterChange();
   } else if (m.t === "pass") {
     if (m.n === shotCount && g.turn !== me && g.winner === null) passTurn();
   } else if (m.t === "again" && g.winner !== null) {
     wantsAgain[1 - me] = true;
-    $("resultText").textContent = t("wantsRematch", { name: names[1 - me] });
+    showRematch();
     rematchIfReady();
   }
 }
@@ -512,13 +601,15 @@ function begin(breaker) {
 }
 
 function sendStart(seed, state, breaker = options.breaker) {
-  link.send({ t: "start", names, wins, limit: options.limit, seed, breaker, g: state, n: shotCount });
+  link.send({ t: "start", names, wins, limit: options.limit, seed, breaker, g: state, n: shotCount, again: wantsAgain });
 }
 
 function opponentLeft() {
   link.drop();
   connected = false;
+  wantsAgain[1 - me] = false;
   if (mode !== "online") return isHost ? undefined : toMenu();
+  if (g.winner !== null) showRematch();
   if (isHost) return dropped(t("left", { name: names[1], code: roomCode }));
   dropped("");
   popup(t("hostLeft", { name: names[0] }), { title: t("gameOver"), onYes: toMenu });
@@ -538,7 +629,7 @@ document.addEventListener("visibilitychange", () => {
 
 // ---------------------------------------------------------------- panels and bars
 
-const cleanName = (s) => (typeof s === "string" ? s.trim().slice(0, 16) : "");
+const cleanName = (s) => cleanText(s, 16);
 const myName = () => cleanName($("name").value) || t("player");
 
 function show(id) {
@@ -576,25 +667,30 @@ for (const bar of document.querySelectorAll(".title")) {
   bar.addEventListener("pointerdown", (e) => {
     if (e.target.closest("button")) return;
     const win = bar.parentElement, r = win.getBoundingClientRect();
-    const [ox, oy] = (win.style.translate || "0px 0px").split(" ").map(parseFloat);
+    const grabX = e.clientX - r.left, grabY = e.clientY - r.top;
     bar.setPointerCapture(e.pointerId);
     bar.onpointermove = (m) => {
-      const dx = Math.max(60 - r.right, Math.min(innerWidth - 60 - r.left, m.clientX - e.clientX));
-      const dy = Math.max(-r.top, Math.min(innerHeight - 30 - r.top, m.clientY - e.clientY));
-      win.style.translate = `${ox + dx}px ${(oy || 0) + dy}px`;
+      const now = win.getBoundingClientRect();
+      moveWindow(win, m.clientX - grabX - now.left, m.clientY - grabY - now.top);
     };
     bar.onpointerup = bar.onpointercancel = () => { bar.onpointermove = null; };
   });
 }
 
+/** Moves a window, but never so far that its title bar cannot be reached. */
+function moveWindow(win, dx, dy) {
+  const r = win.getBoundingClientRect();
+  const [ox, oy = 0] = (win.style.translate || "0px 0px").split(" ").map(parseFloat);
+  const x = Math.max(60 - r.right, Math.min(innerWidth - 60 - r.left, dx));
+  const y = Math.max(-r.top, Math.min(innerHeight - 30 - r.top, dy));
+  win.style.translate = `${ox + x}px ${oy + y}px`;
+}
+
 function toMenu() {
   botRun++;
-  clearTimeout(retryTimer);
-  retryTimer = 0;
-  link?.close();
-  link = null;
-  connected = false;
-  inbox = [];
+  dropLink();
+  setHash("");
+  canvas.style.cursor = "";
   shot = drag = null;
   drops = [];
   deadline = 0;
@@ -631,10 +727,15 @@ function showLobby(title, code, text) {
 function showResult() {
   const won = g.winner === me;
   $("resultTitle").textContent = t(won ? "youWin" : "youLose");
-  $("resultText").textContent = message?.text ?? "";
-  $("again").disabled = false;
-  $("again").textContent = t("rematch");
+  showRematch();
   show("result");
+}
+
+function showRematch() {
+  const asked = mode === "online" && wantsAgain[me];
+  $("resultText").textContent = wantsAgain[1 - me] ? t("wantsRematch", { name: names[1 - me] }) : message?.text ?? "";
+  $("again").disabled = asked;
+  $("again").textContent = t(asked ? "waitingRematch" : "rematch");
 }
 
 const icons = [];
@@ -649,14 +750,14 @@ function updateBars() {
     const list = g.groups[p] === null ? [] : left.length ? left : g.balls[8].in ? [] : [8];
     balls.replaceChildren(...list.map((id) => {
       const img = new Image(22, 22);
-      img.src = icons[id] ??= view.icon(id);
+      img.src = icons[id] ||= view.icon(id);
       img.alt = id;
       return img;
     }));
     if (g.groups[p] === null) balls.textContent = t("noGroups");
   }
   $("clock").hidden = !options.limit || mode !== "online" || !playing();
-  if (deadline) $("clock").textContent = Math.ceil((deadline - Date.now()) / 1000);
+  if (deadline) showClock();
 
   const s = $("status");
   s.className = message?.foul ? "foul" : myTurn() ? "mine" : "";
@@ -700,7 +801,7 @@ function addChat(who, text, mine) {
   p.classList.toggle("mine", mine);
   addLine(p);
   if (mine || !$("chat").hidden) return;
-  play("chat");
+  if (chatSoundAllowed()) play("chat");
   $("bubble").textContent = `${who}: ${text}`;
   $("bubble").hidden = false;
   clearTimeout(addChat.timer);
@@ -710,11 +811,12 @@ function addChat(who, text, mine) {
 function openChat(open) {
   $("chat").hidden = !open;
   $("bubble").hidden = true;
+  if (open && $("chat").style.translate) moveWindow($("chat"), 0, 0);
   if (open) { $("log").scrollTop = $("log").scrollHeight; $("text").focus(); }
 }
 
-$("name").value = localStorage.getItem("name") ?? "";
-$("name").addEventListener("change", () => localStorage.setItem("name", cleanName($("name").value)));
+$("name").value = cleanName(store.get("name"));
+$("name").addEventListener("change", () => store.set("name", cleanName($("name").value)));
 addEventListener("click", unlockSound, { once: true });
 
 $("create").onclick = openRoom;
@@ -730,7 +832,7 @@ $("bots").onclick = (e) => {
   begin(0);
 };
 $("accept").onclick = () => joinRoom(cleanCode(location.hash));
-$("decline").onclick = () => { history.replaceState(null, "", location.pathname); toMenu(); };
+$("decline").onclick = toMenu;
 $("cancel").onclick = $("lobbyClose").onclick = toMenu;
 $("leave").onclick = $("resultClose").onclick = toMenu;
 $("quit").onclick = askToLeave;
@@ -751,8 +853,7 @@ $("again").onclick = () => {
   wantsAgain[me] = true;
   if (mode === "online") {
     link.send({ t: "again" });
-    $("again").disabled = true;
-    $("again").textContent = t("waitingRematch");
+    showRematch();
   }
   rematchIfReady();
 };
@@ -761,7 +862,7 @@ $("chatButton").onclick = () => openChat($("chat").hidden);
 $("bubble").onclick = () => openChat(true);
 $("say").onsubmit = (e) => {
   e.preventDefault();
-  const text = $("text").value.trim();
+  const text = cleanText($("text").value, 200);
   if (!text) return;
   if (!connected) return addNote(t("notSent"));
   link.send({ t: "chat", text });
@@ -780,7 +881,7 @@ for (const option of document.querySelectorAll("[name=language]")) {
   option.checked = option.value === language();
   option.onchange = () => {
     setLanguage(option.value);
-    localStorage.setItem("language", option.value);
+    store.set("language", option.value);
     showSound(soundOn());
   };
 }
@@ -794,6 +895,15 @@ function checkInvite() {
 addEventListener("hashchange", checkInvite);
 checkInvite();
 
+new ResizeObserver(() => {
+  view.resize();
+  for (const win of document.querySelectorAll(".window")) {
+    if (win.style.translate && win.getClientRects().length) moveWindow(win, 0, 0);
+  }
+  redraw();
+}).observe($("stage"));
+
+// The menu already works while the pictures load; a game started meanwhile is drawn once they are here.
 await view.load();
-new ResizeObserver(() => { view.resize(); redraw(); }).observe($("stage"));
+if (mode !== "menu") updateBars();
 redraw();

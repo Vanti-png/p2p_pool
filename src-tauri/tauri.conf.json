@@ -6,7 +6,7 @@
   "build": { "frontendDist": "../app" },
   "app": {
     "windows": [{ "title": "p2p_pool", "width": 1100, "height": 760, "minWidth": 360, "minHeight": 420 }],
-    "security": { "csp": null }
+    "security": { "csp": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://0.peerjs.com wss://0.peerjs.com; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" }
   },
   "bundle": { "active": false, "icon": ["icons/icon.ico"] }
 }
