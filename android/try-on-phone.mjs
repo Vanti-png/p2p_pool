@@ -52,16 +52,17 @@ async function page(expression) {
 const shown = (id) => page(`document.getElementById("${id}").getClientRects().length > 0`);
 const click = (id) => page(`document.getElementById("${id}").click()`);
 
-let top; // where the page starts below the status bar
+let top;
+/** Where the page starts below the status bar, with the phone upright. */
+const pageTop = () => top ??= +/WebView"[^>]*bounds="\[\d+,(\d+)\]/.exec(adb("exec-out", "uiautomator", "dump", "/dev/tty").toString())[1];
 
 /** Taps an element with a real finger. The phone must be upright. */
 async function tap(id) {
-  top ??= +/WebView"[^>]*bounds="\[\d+,(\d+)\]/.exec(adb("exec-out", "uiautomator", "dump", "/dev/tty").toString())[1];
   const { x, y } = JSON.parse(await page(`(() => {
     const r = document.getElementById("${id}").getBoundingClientRect(), d = devicePixelRatio;
     return JSON.stringify({ x: (r.left + r.width / 2) * d, y: (r.top + r.height / 2) * d });
   })()`));
-  shell(`input tap ${Math.round(x)} ${Math.round(top + y)}`);
+  shell(`input tap ${Math.round(x)} ${Math.round(pageTop() + y)}`);
 }
 
 adb("install", "-r", apk);
@@ -89,6 +90,7 @@ const stage = JSON.parse(await page(`(() => {
   const r = document.getElementById("canvas").getBoundingClientRect(), d = devicePixelRatio;
   return JSON.stringify({ x: (r.left + r.width / 2) * d, y: (r.top + r.height / 2) * d, unit: Math.min(r.height / 51, r.width / 28.6) * d });
 })()`));
+stage.y += pageTop();
 const touch = (at) => `${Math.round(stage.x)} ${Math.round(stage.y + at * stage.unit)}`;
 const before = await page(`document.getElementById("status").textContent`);
 shell(`input swipe ${touch(-16)} ${touch(-23)} 700`);

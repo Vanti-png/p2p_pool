@@ -87,8 +87,8 @@ jobs:
           profile: pixel_6
           disable-animations: true
           cores: 4
-          # The action's own options, with Vulkan off: the emulator often died when the page was first drawn.
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -feature -Vulkan
+          # The action's own options, but for -gpu: with swiftshader_indirect the emulator often died when the page was first drawn.
+          emulator-options: -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim
           script: node android/try-on-phone.mjs apk/*.apk screenshots
       - uses: actions/upload-artifact@v7
         if: always()
