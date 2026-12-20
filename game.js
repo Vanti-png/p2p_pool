@@ -895,11 +895,13 @@ function showSound(on) {
   $("sound").setAttribute("aria-pressed", on);
 }
 
-$("privacy").hidden = onWindows;
+$("aboutOpen").onclick = () => show("about");
+$("aboutBack").onclick = $("aboutClose").onclick = () => show("menu");
 
 /** Android's back button. Returns false in the main menu, where it closes the app. */
 window.onAndroidBack = () => {
   if ($("popup").open) popupDone(false);
+  else if (!$("about").hidden) show("menu");
   else if (mode !== "menu" && $("result").hidden) askToLeave();
   else if ($("choices").hidden || $("menu").hidden) toMenu();
   else return false;
@@ -922,6 +924,7 @@ function checkInvite() {
   if (mode !== "menu" || !location.hash || code.length !== 5) return;
   $("invited").hidden = false;
   $("choices").hidden = true;
+  if (!$("about").hidden) show("menu");
 }
 addEventListener("hashchange", checkInvite);
 checkInvite();
