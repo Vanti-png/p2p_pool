@@ -6,11 +6,11 @@ plugins {
 val gameVersion = Regex("\"version\": \"([^\"]+)\"").find(file("../package.json").readText())!!.groupValues[1]
 
 android {
-    namespace = "io.github.vantipng.p2ppool"
+    namespace = "com.cloudfelt.p2ppool"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "io.github.vantipng.p2ppool" // can never change once the app is on Google Play
+        applicationId = "com.cloudfelt.p2ppool" // can never change once the app is on Google Play
         minSdk = 26
         targetSdk = 36
         // Google Play wants a higher number with every upload, so GitHub's build number is used.

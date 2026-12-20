@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 
-const APP = "io.github.vantipng.p2ppool";
+const APP = "com.cloudfelt.p2ppool";
 const [apk, out] = process.argv.slice(2);
 mkdirSync(out, { recursive: true });
 

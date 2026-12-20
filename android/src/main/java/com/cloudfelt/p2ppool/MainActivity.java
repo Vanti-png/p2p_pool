@@ -1,4 +1,4 @@
-package io.github.vantipng.p2ppool;
+package com.cloudfelt.p2ppool;
 
 import android.annotation.SuppressLint;
 import android.annotation.TargetApi;

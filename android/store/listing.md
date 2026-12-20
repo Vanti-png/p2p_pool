@@ -5,8 +5,9 @@ Remade with `tools/store_images.py` and by the GitHub build (its "screenshots" f
 
 | Field | Value |
 |---|---|
-| Package name | `io.github.vantipng.p2ppool` (can never change after the first upload) |
+| Package name | `com.cloudfelt.p2ppool` (can never change after the first upload) |
 | Developer name | cloudfelt |
+| Contact email | cloudfelt.dev@gmail.com |
 | Type, price, category | Game, free, Sports |
 | Privacy policy | https://vanti-png.github.io/p2p_pool/privacy.html |
 | Default language | English (United States), with a Turkish translation |
