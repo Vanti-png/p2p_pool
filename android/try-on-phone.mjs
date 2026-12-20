@@ -52,9 +52,11 @@ async function page(expression) {
 const shown = (id) => page(`document.getElementById("${id}").getClientRects().length > 0`);
 const click = (id) => page(`document.getElementById("${id}").click()`);
 
-/** Taps an element with a real finger. */
+let top; // where the page starts below the status bar
+
+/** Taps an element with a real finger. The phone must be upright. */
 async function tap(id) {
-  const top = +/WebView"[^>]*bounds="\[\d+,(\d+)\]/.exec(adb("exec-out", "uiautomator", "dump", "/dev/tty").toString())[1];
+  top ??= +/WebView"[^>]*bounds="\[\d+,(\d+)\]/.exec(adb("exec-out", "uiautomator", "dump", "/dev/tty").toString())[1];
   const { x, y } = JSON.parse(await page(`(() => {
     const r = document.getElementById("${id}").getBoundingClientRect(), d = devicePixelRatio;
     return JSON.stringify({ x: (r.left + r.width / 2) * d, y: (r.top + r.height / 2) * d });
@@ -165,18 +167,15 @@ picture("8-about");
 back();
 await until("back closes it", () => shown("menu"));
 await tap("aboutOpen");
-for (const id of ["source", "support"]) {
+for (const id of ["source", "privacy", "support"]) {
   await tap(id);
   await until(`the ${id} link opens outside the app`, () => !inFront());
-  await wait(10000); // a browser that starts for the first time opens several screens
+  await wait(2000);
+  shell("am force-stop com.android.chrome"); // heavy sites slow the emulated phone down
   shell(`am start -W -n ${APP}/.MainActivity`);
   await until("the app is in front again", inFront);
+  await wait(1000);
 }
-await tap("privacy");
-await until("the privacy policy opens in the browser", () => !inFront());
-await wait(3000);
-shell(`am start -W -n ${APP}/.MainActivity`);
-await until("the app is in front again", inFront);
 assert.equal(await shown("about"), true);
 back();
 await until("the menu is back", () => shown("menu"));
