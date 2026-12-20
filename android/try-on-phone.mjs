@@ -157,13 +157,29 @@ await until("back asks before quitting online", () => page(`document.getElementB
 await click("popupYes");
 await until("the menu is back", () => shown("menu"));
 
-console.log("-- privacy link and leaving");
+console.log("-- the About window, its links and leaving");
+await tap("aboutOpen");
+await until("the About window opens", () => shown("about"));
+await wait(500);
+picture("8-about");
+back();
+await until("back closes it", () => shown("menu"));
+await tap("aboutOpen");
+for (const id of ["source", "support"]) {
+  await tap(id);
+  await until(`the ${id} link opens outside the app`, () => !inFront());
+  await wait(10000); // a browser that starts for the first time opens several screens
+  shell(`am start -W -n ${APP}/.MainActivity`);
+  await until("the app is in front again", inFront);
+}
 await tap("privacy");
 await until("the privacy policy opens in the browser", () => !inFront());
-await wait(10000); // a browser that starts for the first time opens several screens
+await wait(3000);
 shell(`am start -W -n ${APP}/.MainActivity`);
 await until("the app is in front again", inFront);
-assert.equal(await shown("menu"), true);
+assert.equal(await shown("about"), true);
+back();
+await until("the menu is back", () => shown("menu"));
 back();
 await until("back in the menu leaves the app", () => !inFront());
 console.log("all good");

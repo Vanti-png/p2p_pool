@@ -6,6 +6,7 @@ Remade with `tools/store_images.py` and by the GitHub build (its "screenshots" f
 | Field | Value |
 |---|---|
 | Package name | `io.github.vantipng.p2ppool` (can never change after the first upload) |
+| Developer name | cloudfelt |
 | Type, price, category | Game, free, Sports |
 | Privacy policy | https://vanti-png.github.io/p2p_pool/privacy.html |
 | Default language | English (United States), with a Turkish translation |
@@ -67,6 +68,10 @@ Reklam yok, satın alma yok, hesap yok.
 - **Content rating:** game, no violence, no gambling, no chat in the Android app. Players can meet online, but only by sharing a room code.
 - **Target audience:** 13 and over. Choosing younger ages brings in the Families rules.
 - **Encryption, government, health and finance questions:** no special features.
+
+## The support link
+
+The About window links to https://buymeacoffee.com/cloudfelt. Google Play lets an app take such tips outside its own billing only if all of the money goes to the creator and the giver gets nothing digital in return ([payments policy FAQ](https://support.google.com/googleplay/android-developer/answer/10281818)). So never offer perks, badges or memberships for it, and do not mention it in the store texts. If a review still refuses the link, hide it in the Android app.
 
 ## Why the app has no chat
 
