@@ -7,6 +7,7 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.graphics.Insets;
+import android.graphics.Rect;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -22,6 +23,7 @@ import android.widget.FrameLayout;
 import android.window.OnBackInvokedDispatcher;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.util.List;
 import java.util.Map;
 
 /** Shows the game from the app's own files. Everything else is in ../app, shared with the browser version. */
@@ -113,6 +115,18 @@ public class MainActivity extends Activity {
         public void share(String text) {
             Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text);
             runOnUiThread(() -> open(Intent.createChooser(send, null)));
+        }
+
+        /**
+         * Turns the back gesture off at the screen edges next to the cue, y dp down the page; -1 turns it on again.
+         * Android allows this for at most 200 dp of an edge.
+         */
+        @JavascriptInterface
+        public void cueAt(int y) {
+            if (Build.VERSION.SDK_INT < 29) return;
+            float dp = getResources().getDisplayMetrics().density;
+            Rect band = new Rect(0, Math.round((y - 100) * dp), 100_000, Math.round((y + 100) * dp));
+            runOnUiThread(() -> web.setSystemGestureExclusionRects(y < 0 ? List.of() : List.of(band)));
         }
     }
 

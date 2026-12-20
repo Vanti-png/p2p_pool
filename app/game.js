@@ -75,7 +75,17 @@ function frame(now) {
   for (const d of drops) d.k = Math.min(1, (now - d.start) / DROP_MS);
   drops = drops.filter((d) => d.k < 1);
   view.draw(scene());
+  if (android) keepBackAway();
   if (shot || drops.length) redraw();
+}
+
+let cueHeight = -1;
+
+/** Tells the Android app how far down the screen the cue is (-1: not my turn), so that pulling it is not taken for "back". */
+function keepBackAway() {
+  const c = g.balls[0];
+  const y = myTurn() && view.scale ? Math.round(canvas.getBoundingClientRect().top + view.toStage(c.x, c.y)[1]) : -1;
+  if (y !== cueHeight) android.cueAt(cueHeight = y);
 }
 
 function scene() {
@@ -299,6 +309,20 @@ function pullTo(x, y) {
   aim.power = Math.max(0, Math.min(1, back / drag.full));
 }
 
+function dragTo(x, y) {
+  const c = g.balls[0];
+  if (drag.kind === "pull") {
+    pullTo(x, y);
+  } else if (drag.kind === "aim") {
+    const a = Math.atan2(y - c.y, x - c.x) - drag.angle;
+    aim.dx = Math.cos(a); aim.dy = Math.sin(a);
+  } else {
+    const nx = Math.max(-21.5, Math.min(g.breaking ? HEAD_X : 21.5, x - drag.ox));
+    const ny = Math.max(-10.5, Math.min(10.5, y - drag.oy));
+    if (canPlace(g, nx, ny)) { c.x = nx; c.y = ny; }
+  }
+}
+
 canvas.addEventListener("pointerdown", (e) => {
   unlockSound();
   if (!myTurn() || drag || e.button !== 0) return;
@@ -322,15 +346,8 @@ canvas.addEventListener("pointermove", (e) => {
     if (e.pointerType === "touch") return;
     aimAt(x, y);
     canvas.style.cursor = g.hand && Math.hypot(x - c.x, y - c.y) < 0.8 ? "grab" : "crosshair";
-  } else if (drag.kind === "pull") {
-    pullTo(x, y);
-  } else if (drag.kind === "aim") {
-    const a = Math.atan2(y - c.y, x - c.x) - drag.angle;
-    aim.dx = Math.cos(a); aim.dy = Math.sin(a);
   } else {
-    const nx = Math.max(-21.5, Math.min(g.breaking ? HEAD_X : 21.5, x - drag.ox));
-    const ny = Math.max(-10.5, Math.min(10.5, y - drag.oy));
-    if (canPlace(g, nx, ny)) { c.x = nx; c.y = ny; }
+    dragTo(x, y);
   }
   sendAim();
   redraw();
@@ -339,7 +356,7 @@ canvas.addEventListener("pointermove", (e) => {
 canvas.addEventListener("pointerup", (e) => {
   if (!drag || drag.id !== e.pointerId) return;
   // A busy phone can skip the last moves, so the place where the finger left counts.
-  if (drag.kind === "pull") pullTo(...pointer(e));
+  if (myTurn()) dragTo(...pointer(e));
   const { kind, full } = drag, power = aim.power;
   drag = null;
   if (giveUpTurn()) return;
