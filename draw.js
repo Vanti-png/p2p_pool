@@ -58,6 +58,11 @@ export class View {
     return this.turned ? [y, -x] : [x, y];
   }
 
+  /** Table coordinates to screen position (relative to the stage). */
+  toStage(x, y) {
+    return this.turned ? [this.cx - y * this.scale, this.cy + x * this.scale] : [this.cx + x * this.scale, this.cy + y * this.scale];
+  }
+
   resetBalls() {
     for (const b of this.balls) { b.m = startPose(); b.dirty = true; }
   }
