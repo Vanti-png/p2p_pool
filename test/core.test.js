@@ -125,9 +125,13 @@ test("a shot with absurd speed or spin still ends", () => {
   }
 });
 
-test("last own ball and the eight in one shot still loses", () => {
-  const g = setup({ 0: [0, 0], 9: [5, 5] }, { groups: [0, 1] });
-  assert.equal(settle(g, { first: 1, potted: [1, 8] }).winner, 1);
+test("last own ball and the eight in one shot wins, unless it is a foul or another own ball is left", () => {
+  const end = (ev, left = {}) => settle(setup({ 0: [0, 0], 9: [5, 5], ...left }, { groups: [0, 1] }), ev);
+  assert.equal(end({ first: 1, potted: [1, 8] }).winner, 0);
+  assert.equal(end({ first: 1, potted: [8, 1] }).winner, 0);
+  assert.equal(end({ first: 1, potted: [1, 8, 0] }).winner, 1);
+  assert.equal(end({ first: 8, potted: [8, 1] }).winner, 1);
+  assert.deepEqual(end({ first: 1, potted: [1, 8] }, { 2: [9, 5] }), { foul: null, winner: 1, early: true });
 });
 
 test("placing the cue ball", () => {

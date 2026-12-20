@@ -115,6 +115,30 @@ await until("the question is back", () => page(`document.getElementById("popup")
 await click("popupYes");
 await until("the menu is back", () => shown("menu"));
 
+console.log("-- a full shot with the cue ball on the edge");
+await page(`document.querySelector("[data-level=easy]").click()`);
+await wait(1500);
+const at = (x, y) => `${Math.round(stage.x - y * stage.unit)} ${Math.round(stage.y + x * stage.unit)}`;
+const status = () => page(`document.getElementById("status").textContent`);
+shell(`input swipe ${at(-15, 0)} ${at(-15, 10.5)} 700`); // carries the ball to the left cushion
+await wait(300);
+shell(`input swipe ${at(-7.6, 7.4)} ${at(-15, 2.5)} 700`); // turns the cue from the rack towards the right cushion
+await wait(300);
+picture("edge-aim");
+const breaking = await status();
+shell(`input motionevent DOWN ${at(-15, 12.6)}`);
+for (const y of [13, 13.4, 13.8, 14.2]) shell(`input motionevent MOVE ${at(-15, y)}`);
+await wait(300);
+picture("edge-pull");
+shell(`input motionevent UP ${at(-15, 14.2)}`);
+await until("the shot from the edge is played", async () => (await status()) !== breaking);
+assert.equal(await page(`document.getElementById("popup").open`), false, "pulling to the edge is not Android's back gesture");
+await until("the balls stop again", async () => (await status()) !== "", 40);
+back();
+await until("back asks before quitting", () => page(`document.getElementById("popup").open`));
+await click("popupYes");
+await until("the menu is back", () => shown("menu"));
+
 console.log("-- online");
 await click("create");
 await until("a room gets its code", async () => (await page(`document.getElementById("roomCode").textContent`)).length === 5, 40);

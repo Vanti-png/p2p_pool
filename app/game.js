@@ -16,6 +16,7 @@ const SITE = "https://vanti-png.github.io/p2p_pool/";
 const android = window.Android;
 
 const PULL = 8; // how far the cue is drawn back for full power, in table units
+const SHORT_PULL = 1; // the same for a finger with little room before the edge of the screen
 const STRIKE_MS = 70;
 const DROP_MS = 260;
 const GRACE_MS = 5000; // extra time before the turn of a silent opponent is taken away
@@ -83,7 +84,7 @@ function scene() {
   if (shot && !shot.rolling) {
     a = { x: cue.x, y: cue.y, dx: shot.dx, dy: shot.dy, pull: shot.pull, power: 0 };
   } else if (!shot && playing() && drag?.kind !== "place" && (g.turn === me || aim.shown)) {
-    a = { x: cue.x, y: cue.y, dx: aim.dx, dy: aim.dy, pull: aim.power * PULL, power: aim.power };
+    a = { x: cue.x, y: cue.y, dx: aim.dx, dy: aim.dy, pull: aim.power * (drag?.full ?? PULL), power: aim.power };
     if (myTurn()) {
       const hit = raycast(g, cue.x, cue.y, aim.dx, aim.dy);
       a.guide = { ...hit, ok: !hit.ball || isTarget(g, hit.ball.id) };
@@ -94,9 +95,9 @@ function scene() {
 
 // ---------------------------------------------------------------- shots
 
-function shoot(vx, vy) {
+function shoot(vx, vy, full = PULL) {
   const speed = Math.hypot(vx, vy);
-  shot = { ev: newEvents(), vx, vy, dx: vx / speed, dy: vy / speed, speed, pullFrom: aim.power * PULL, rolling: false, owed: 0, steps: 0 };
+  shot = { ev: newEvents(), vx, vy, dx: vx / speed, dy: vy / speed, speed, pullFrom: aim.power * full, rolling: false, owed: 0, steps: 0 };
   shot.pull = shot.pullFrom;
   shotCount++;
   aim.power = 0; aim.shown = false;
@@ -284,9 +285,18 @@ function aimAt(x, y) {
   if (d > 0.6) { aim.dx = (x - c.x) / d; aim.dy = (y - c.y) / d; }
 }
 
+/** How far a finger at (x, y) has to pull for full power: less when the edge of the screen is close behind it. */
+function pullLength(x, y) {
+  const r = canvas.getBoundingClientRect();
+  const [ax, ay] = view.toTable(-r.left, -r.top), [bx, by] = view.toTable(innerWidth - r.left, innerHeight - r.top);
+  const room = (from, d, a, b) => d ? ((d > 0 ? Math.max(a, b) : Math.min(a, b)) - from) / d : Infinity;
+  const left = Math.min(room(x, -aim.dx, ax, bx), room(y, -aim.dy, ay, by));
+  return Math.max(SHORT_PULL, Math.min(PULL, left - 0.4));
+}
+
 function pullTo(x, y) {
   const back = (drag.x - x) * aim.dx + (drag.y - y) * aim.dy;
-  aim.power = Math.max(0, Math.min(1, back / PULL));
+  aim.power = Math.max(0, Math.min(1, back / drag.full));
 }
 
 canvas.addEventListener("pointerdown", (e) => {
@@ -299,7 +309,7 @@ canvas.addEventListener("pointerdown", (e) => {
   const along = ox * aim.dx + oy * aim.dy, side = Math.abs(ox * aim.dy - oy * aim.dx);
   const onCue = near < 2.5 || (along < 0 && side < 2);
   if (g.hand && near < (touch ? 1.6 : 0.8)) drag = { kind: "place", ox, oy };
-  else if (!touch || onCue) drag = { kind: "pull", x, y };
+  else if (!touch || onCue) drag = { kind: "pull", x, y, full: touch ? pullLength(x, y) : PULL };
   else drag = { kind: "aim", angle: Math.atan2(oy, ox) - Math.atan2(aim.dy, aim.dx) };
   drag.id = e.pointerId;
   redraw();
@@ -330,13 +340,13 @@ canvas.addEventListener("pointerup", (e) => {
   if (!drag || drag.id !== e.pointerId) return;
   // A busy phone can skip the last moves, so the place where the finger left counts.
   if (drag.kind === "pull") pullTo(...pointer(e));
-  const { kind } = drag, power = aim.power;
+  const { kind, full } = drag, power = aim.power;
   drag = null;
   if (giveUpTurn()) return;
   if (kind === "pull" && power > 0.06 && myTurn()) {
     const c = g.balls[0], v = speedOf(power), vx = aim.dx * v, vy = aim.dy * v;
     if (mode === "online") link.send({ t: "shot", n: shotCount + 1, x: c.x, y: c.y, vx, vy, power });
-    shoot(vx, vy);
+    shoot(vx, vy, full);
     return;
   }
   aim.power = 0;
