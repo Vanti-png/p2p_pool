@@ -255,9 +255,11 @@ export function settle(g, ev) {
 
   if (ev.potted.includes(8)) {
     if (!wasBreak) {
-      g.winner = onEight && !foul ? me : other;
+      // The last own ball and the eight may go in with the same shot.
+      const cleared = g.groups[me] !== null && remaining(g, me).length === 0;
+      g.winner = cleared && !foul ? me : other;
       g.hand = false;
-      return { foul, winner: g.winner, early: !onEight };
+      return { foul, winner: g.winner, early: !cleared };
     }
     putBack(g, g.balls[8], 11);
   }
