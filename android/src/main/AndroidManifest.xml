@@ -7,7 +7,7 @@
     <application
         android:allowBackup="false"
         android:icon="@mipmap/icon"
-        android:label="p2p_pool"
+        android:label="P2P Pool"
         android:theme="@style/Game"
         android:appCategory="game">
 
